@@ -1,3 +1,3 @@
-# Advent of Code C++ 2025
+# Advent of Code C++ 2026
 
-Auf ein neues!
+Here we go again. 0% AI!

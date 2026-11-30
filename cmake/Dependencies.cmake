@@ -1,0 +1,13 @@
+include(FetchContent)
+
+#===========================================================================================
+# spdlog
+
+FetchContent_Declare(
+    spdlog
+    GIT_REPOSITORY https://github.com/gabime/spdlog.git
+    GIT_TAG v1.16.0
+)
+
+FetchContent_GetProperties(spdlog)
+FetchContent_MakeAvailable(spdlog)

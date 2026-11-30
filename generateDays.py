@@ -1,6 +1,6 @@
 import os
 
-year = "2025"
+year = "2026"
 
 class Template:
     name: str = None

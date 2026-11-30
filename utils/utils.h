@@ -20,7 +20,7 @@
 #include <sstream>
 #include <numeric>
 
-#include <Logger.h>
+#include <spdlog/spdlog.h>
 
 #include "Matrix.h"
 
@@ -60,7 +60,7 @@ struct std::hash<Point> {
  * @param filler char used to fill the string - default space
  * @return filled string
  */
-std::string pad_left(const std::string& s, int len, char filler = ' ');
+std::string padLeft(const std::string& s, int len, char filler = ' ');
 
 /**
  * fills the right side of a string to the given length using the filler character
@@ -69,8 +69,8 @@ std::string pad_left(const std::string& s, int len, char filler = ' ');
  * @param filler char used to fill the string - default space
  * @return filled string
  */
-std::string pad_right(const std::string& s, int len, char filler = ' ');
-std::string pad_center(const std::string& s, int len, char filler = ' ');
+std::string padRight(const std::string& s, int len, char filler = ' ');
+std::string padCenter(const std::string& s, int len, char filler = ' ');
 
 std::string repeat(char c, int n);
 
@@ -82,14 +82,19 @@ std::string repeat(char c, int n);
  */
 std::string trim(std::string s);
 
-std::string replace_all(const std::string& str, const std::string& pattern, const std::string& replace);
-std::string replace_regex(const std::string& str, const std::regex& pattern, const char* replace);
-std::string replace_regex_all(const std::string& str, const std::regex& pattern, const char* replace);
+std::string replaceAll(const std::string& str, const std::string& pattern, const std::string& replace);
+std::string replaceRegex(const std::string& str, const std::regex& pattern, const char* replace);
+std::string replaceRegexAll(const std::string& str, const std::regex& pattern, const char* replace);
 
-size_t find_nth(const std::string& str, const std::string& pattern, size_t n);
-size_t find_nth(const std::string& str, const std::regex& pattern, size_t n);
+size_t findNth(const std::string& str, const std::string& pattern, size_t n);
+size_t findNth(const std::string& str, const std::regex& pattern, size_t n);
 
-std::optional<std::string> replace_nth(const std::string& str, const std::string& pattern, std::string replace, int n);
+std::optional<std::string> replaceNth(const std::string& str, const std::string& pattern, std::string replace, int n);
+
+/* ====================================================================================================
+ * Logging
+ */
+void initLogger();
 
 /* ====================================================================================================
  * Reading Data
@@ -100,9 +105,9 @@ std::optional<std::string> replace_nth(const std::string& str, const std::string
  * @return content
  * @throws 0xDEAD If file could not be found or opened
  */
-std::string read_file(const std::string& filename);
+std::string readFile(const std::string& filename);
 
-std::vector<std::string> split_lines(const std::string& s);
+std::vector<std::string> splitLines(const std::string& s);
 
 /* ====================================================================================================
  * Printing Data
@@ -137,25 +142,25 @@ void printAdjacencyMatrix(const NamedTable<Key, Value>& mat,
 
 	std::vector<std::vector<std::string>> values;
 	for (int i = 0; i < keyCounter; i++) {
-		values.emplace_back(keyCounter, pad_left("-", max_key_len) + "  ");
+		values.emplace_back(keyCounter, padLeft("-", max_key_len) + "  ");
 	}
 
 	for (const auto& [key, row] : mat) {
 		const auto x = keyIdx.find(key);
 		for (const auto& [key2, value] : row) {
 			const auto y = keyIdx.find(key2);
-			values[x->second][y->second] = pad_left(valueFormatter(value), max_key_len) + "  ";
+			values[x->second][y->second] = padLeft(valueFormatter(value), max_key_len) + "  ";
 		}
 	}
 
-	std::cout << pad_right("", max_key_len);
+	std::cout << padRight("", max_key_len);
 	for (const auto& key : keys) {
-		std::cout << "  " << pad_right(std::string(key), max_key_len);
+		std::cout << "  " << padRight(std::string(key), max_key_len);
 	}
 	std::cout << std::endl;
 
 	for (const auto& [key, row] : mat) {
-		std::cout << pad_right(std::string(key), max_key_len) << "  ";
+		std::cout << padRight(std::string(key), max_key_len) << "  ";
 		const auto idx = keyIdx.find(key);
 		for (const auto& value : values[idx->second]) {
 			std::cout << value;
@@ -169,37 +174,37 @@ void printAdjacencyMatrix(const NamedTable<Key, Value>& mat,
  */
 
 template<typename T>
-T string_to_generic(std::string s) {
-	Logger::critical("No implementation for generating this generic");
-	return T();
+T stringToGeneric(std::string s) {
+	spdlog::critical("No implementation for generating this generic");
+	std::exit(0xDEAD);
 }
 
 template<>
-inline std::string string_to_generic<std::string>(std::string s) {
+inline std::string stringToGeneric<std::string>(std::string s) {
 	return s;
 }
 
 template<>
-inline int string_to_generic<int>(std::string s) {
+inline int stringToGeneric<int>(std::string s) {
 	return std::stoi(s);
 }
 
 template<>
-inline long string_to_generic<long>(std::string s) {
+inline long stringToGeneric<long>(std::string s) {
 	return std::stol(s);
 }
 
 template<>
-inline double string_to_generic<double>(std::string s) {
+inline double stringToGeneric<double>(std::string s) {
 	return std::stod(s);
 }
 
 template<>
-inline char string_to_generic<char>(std::string s) {
+inline char stringToGeneric<char>(std::string s) {
 	return s[0];
 }
 template<>
-inline long long string_to_generic<long long>(std::string s) {
+inline long long stringToGeneric<long long>(std::string s) {
 	return std::stoll(s);
 }
 
@@ -228,18 +233,24 @@ std::vector<T> split(const std::string& s, const std::string& delim, std::functi
 	return result;
 }
 
+/**
+ *	Splits a given string at the given delimiter and trims the parts before converting them to the generic type using the stringToGeneric function.
+ *	@param s string to be split
+ *	@param delim delimiter (can be longer than 1 char)
+ *	@param fn converts parts after splitting using this function
+ */
 template<typename T>
 std::vector<T> split(const std::string& s, const std::string& delim) {
 	auto splitted = split(s, delim);
 	auto result = std::vector<T>();
 	result.reserve(splitted.size());
 	for (auto str : splitted) {
-		result.emplace_back(string_to_generic<T>(str));
+		result.emplace_back(stringToGeneric<T>(str));
 	}
 	return result;
 }
 
-std::vector<int> split_int(const std::string& s, const std::string& delim);
+std::vector<int> splitInt(const std::string& s, const std::string& delim);
 
 /**
  *	Splits a given string at the first occurrence of the given delimiter and returns both parts as pair
@@ -247,26 +258,28 @@ std::vector<int> split_int(const std::string& s, const std::string& delim);
  *	@param delim delimiter (can be longer than 1 char)
  *	@param fn converts parts after splitting using this function
  */
-std::pair<std::string, std::string> split_once(const std::string& s, const std::string& delim);
+std::pair<std::string, std::string> splitOnce(const std::string& s, const std::string& delim);
 
 template<typename T, typename U>
-std::pair<T, U> split_once(const std::string& s, const std::string& delim) {
+std::pair<T, U> splitOnce(const std::string& s, const std::string& delim) {
 	auto idx = s.find(delim);
 	if (idx == std::string::npos) {
-		Logger::critical("Failed split_once");
+		spdlog::critical("Failed split_once");
+		std::exit(0xDEAD);
 	}
 
 	return {
-		string_to_generic<T>(s.substr(0, idx)),
-		string_to_generic<U>(s.substr(idx + delim.size()))
+		stringToGeneric<T>(s.substr(0, idx)),
+		stringToGeneric<U>(s.substr(idx + delim.size()))
 	};
 }
 
 template<typename T>
-std::pair<T, T> split_once(const std::string& s, const std::string& delim, std::function<T(std::string)> fn) {
+std::pair<T, T> splitOnce(const std::string& s, const std::string& delim, std::function<T(std::string)> fn) {
 	auto idx = s.find(delim);
 	if (idx == std::string::npos) {
-		Logger::critical("Failed split_once");
+		spdlog::critical("Failed split_once");
+		std::exit(0xDEAD);
 	}
 
 	return {
@@ -296,8 +309,8 @@ T min(T t, U u) {
 }
 
 template<typename... Args, std::size_t... Indices>
-std::tuple<Args...> make_tuple_from_match(const std::smatch& match, std::index_sequence<Indices...>) {
-	return std::make_tuple<Args...>(string_to_generic<Args>(match[Indices + 1].str())...);
+std::tuple<Args...> makeTupleFromMatch(const std::smatch& match, std::index_sequence<Indices...>) {
+	return std::make_tuple<Args...>(stringToGeneric<Args>(match[Indices + 1].str())...);
 }
 
 /**
@@ -308,23 +321,24 @@ std::tuple<Args...> make_tuple_from_match(const std::smatch& match, std::index_s
  * @return tuple of the converted matches
  */
 template<typename... Args>
-std::tuple<Args...> extract_data(std::string s, const std::regex& pattern) {
+std::tuple<Args...> extractData(std::string s, const std::regex& pattern) {
 	std::smatch match;
 	if (!std::regex_match(s, match, pattern)) {
-		Logger::critical("Failed to match regex for '{}'", s);
+		spdlog::critical("Failed to match regex for '{}'", s);
+		std::exit(0xDEAD);
 	}
 
-	return make_tuple_from_match<Args...>(match, std::index_sequence_for<Args...>{});
+	return makeTupleFromMatch<Args...>(match, std::index_sequence_for<Args...>{});
 }
 
 template<typename... Args>
-std::vector<std::tuple<Args...>> extract_data_all(std::string s, const std::regex& pattern) {
+std::vector<std::tuple<Args...>> extractDataAll(std::string s, const std::regex& pattern) {
 	std::sregex_iterator iter(s.begin(), s.end(), pattern);
 	std::sregex_iterator end;
 	std::vector<std::tuple<Args...>> result{};
 	while (iter != end) {
 		std::smatch match = *iter;
-		result.push_back(make_tuple_from_match<Args...>(match, std::index_sequence_for<Args...>{}));
+		result.push_back(makeTupleFromMatch<Args...>(match, std::index_sequence_for<Args...>{}));
 		++iter;
 	}
 
@@ -332,30 +346,30 @@ std::vector<std::tuple<Args...>> extract_data_all(std::string s, const std::rege
 }
 
 template<typename... Args>
-std::optional<std::tuple<Args...>> extract_data_opt(std::string s, const std::regex& pattern) {
+std::optional<std::tuple<Args...>> extractDataOpt(std::string s, const std::regex& pattern) {
 	std::smatch match;
 	if (!std::regex_match(s, match, pattern)) {
 		return std::nullopt;
 	}
 
-	return make_tuple_from_match<Args...>(match, std::index_sequence_for<Args...>{});
+	return makeTupleFromMatch<Args...>(match, std::index_sequence_for<Args...>{});
 }
 
-std::vector<std::string> split_regex(const std::string& s, std::regex& pattern);
+std::vector<std::string> splitRegex(const std::string& s, std::regex& pattern);
 
 template<typename T>
-std::vector<std::string> split_regex(const std::string& s, std::regex& pattern) {
+std::vector<std::string> splitRegex(const std::string& s, std::regex& pattern) {
 	std::sregex_token_iterator iter(s.begin(), s.end(), pattern, -1);
 	std::sregex_token_iterator end;
 	auto result = std::vector<T>();
 	for (; iter != end; ++iter) {
-		result.emplace_back(string_to_generic<T>(*iter));
+		result.emplace_back(stringToGeneric<T>(*iter));
 	}
 	return result;
 }
 
 template<typename T>
-std::vector<T> split_regex(const std::string& s, std::regex& pattern, std::function<T(std::string)> fn) {
+std::vector<T> splitRegex(const std::string& s, std::regex& pattern, std::function<T(std::string)> fn) {
 	std::sregex_token_iterator iter(s.begin(), s.end(), pattern, -1);
 	std::sregex_token_iterator end;
 	auto result = std::vector<T>();
@@ -365,29 +379,31 @@ std::vector<T> split_regex(const std::string& s, std::regex& pattern, std::funct
 	return result;
 }
 
-std::pair<std::string, std::string> split_once_regex(const std::string& s, const std::regex& pattern);
+std::pair<std::string, std::string> splitOnceRegex(const std::string& s, const std::regex& pattern);
 
 template<typename T, typename U>
-std::pair<T, U> split_once_regex(const std::string& s, const std::regex& pattern) {
+std::pair<T, U> splitOnceRegex(const std::string& s, const std::regex& pattern) {
 	std::smatch match;
 	if (!std::regex_search(s, match, pattern)) {
-		Logger::critical("Failed to find regex in '{}'", s);
+		spdlog::critical("Failed to find regex in '{}'", s);
+		std::exit(0xDEAD);
 	}
 
 	auto match_start = match.position(0);
 	auto match_end = match_start + match.length(0);
 
 	return {
-		string_to_generic<T>(s.substr(0, match_start)),
-		string_to_generic<U>(s.substr(match_end))
+		stringToGeneric<T>(s.substr(0, match_start)),
+		stringToGeneric<U>(s.substr(match_end))
 	};
 }
 
 template<typename T>
-std::pair<T, T> split_once_regex(const std::string& s, const std::regex& pattern, std::function<T(std::string)> fn) {
+std::pair<T, T> splitOnceRegex(const std::string& s, const std::regex& pattern, std::function<T(std::string)> fn) {
 	std::smatch match;
 	if (!std::regex_search(s, match, pattern)) {
-		Logger::critical("Failed to find regex in '{}'", s);
+		spdlog::critical("Failed to find regex in '{}'", s);
+		std::exit(0xDEAD);
 	}
 
 	auto match_start = match.position(0);
@@ -399,14 +415,14 @@ std::pair<T, T> split_once_regex(const std::string& s, const std::regex& pattern
 	};
 }
 
-std::vector<std::string> find_all_regex(const std::string& s, std::regex& pattern);
+std::vector<std::string> findAllRegex(const std::string& s, std::regex& pattern);
 
 bool isDigit(char c);
 bool isLowercase(char c);
 bool isUppercase(char c);
 bool isHex(char c);
 
-std::string format_time(std::chrono::duration<std::chrono::nanoseconds::rep, std::chrono::nanoseconds::period> duration);
+std::string formatTime(std::chrono::duration<std::chrono::nanoseconds::rep, std::chrono::nanoseconds::period> duration);
 
 template<typename Result, typename... Args>
 struct Test {
@@ -441,39 +457,39 @@ private:
 
 public:
 	Runner(SolverFn solve_fn, const int year, const int day) : solve_fn(solve_fn), tests_failed(0), tests_succeeded(0) {
-		Logger::init();
-		Logger::info("==================================================");
-		Logger::info("=========== Advent of Code {} Day {} ===========", year, pad_left(std::to_string(day), 2, '0'));
-		Logger::info("==================================================");
+		initLogger();
+		spdlog::info("==================================================");
+		spdlog::info("=========== Advent of Code {} Day {} ===========", year, padLeft(std::to_string(day), 2, '0'));
+		spdlog::info("==================================================");
 	}
 
-	void set_result_transformation(std::function<std::string(Result)> result_transform_fn) {
+	void setResultTransformation(std::function<std::string(Result)> result_transform_fn) {
 		this->result_transform_fn = result_transform_fn;
 	}
 
-	void add_test_string(const std::string& input, Result expected, Args... args) {
+	void addTestString(const std::string& input, Result expected, Args... args) {
 		tests.push_back(Test<Result, Args...>(input, expected, false, {args...}));
 	}
 
-	void add_test_file(const std::string& filename, Result expected, Args... args) {
+	void addTestFile(const std::string& filename, Result expected, Args... args) {
 		tests.push_back(Test<Result, Args...>(filename, expected, true, {args...}));
 	}
 
-	void add_input_string(const std::string& input, Args... args) {
+	void addInputString(const std::string& input, Args... args) {
 		inputs.push_back(Input<Args...>(input, false, {args...}));
 	}
 
-	void add_input_file(const std::string& filename, Args... args) {
+	void addInputFile(const std::string& filename, Args... args) {
 		inputs.push_back(Input<Args...>(filename, true, {args...}));
 	}
 
-	bool run_test(const Test<Result, Args...>& test) {
+	bool runTest(const Test<Result, Args...>& test) {
 		auto input = test.input;
 		if (test.file) {
-			input = read_file(input);
+			input = readFile(input);
 		}
 		Result result = std::apply(
-			[=](auto&&... args) -> Result {
+			[&](auto&&... args) -> Result {
 				return solve_fn(input, args...);
 			},
 			test.args
@@ -484,48 +500,48 @@ public:
 			return true;
 		}
 
-		Logger::error("Failed Test '{}': Expected {} but got {}", test.input, test.expected, result);
+		spdlog::error("Failed Test '{}': Expected {} but got {}", test.input, test.expected, result);
 		tests_failed++;
 		return false;
 	}
 
-	bool run_tests() {
+	bool runTests() {
 		if (tests.empty()) return true;
 
-		Logger::info("==================================================");
-		Logger::info("Running {} Test(s)", tests.size());
-		Logger::info("==================================================");
+		spdlog::info("==================================================");
+		spdlog::info("Running {} Test(s)", tests.size());
+		spdlog::info("==================================================");
 
 		tests_failed = 0;
 		tests_succeeded = 0;
 
 		for (auto& test : tests) {
-			run_test(test);
+			runTest(test);
 		}
 
-		Logger::info("==================================================");
-		Logger::info("Test(s) Finished");
-		Logger::info("--------------------------------------------------");
+		spdlog::info("==================================================");
+		spdlog::info("Test(s) Finished");
+		spdlog::info("--------------------------------------------------");
 		if (tests_succeeded != 0) {
-			Logger::info("Succeded: {}", tests_succeeded);
+			spdlog::info("Succeded: {}", tests_succeeded);
 		}
 
 		if (tests_failed != 0) {
-			Logger::error("Failed: {}", tests_failed);
+			spdlog::error("Failed: {}", tests_failed);
 		}
-		Logger::info("==================================================");
+		spdlog::info("==================================================");
 
 		return tests_failed == 0;
 	}
 
-	Result run_input(const Input<Args...>& input) {
+	Result runInput(const Input<Args...>& input) {
 		auto input_str = input.input;
 		if (input.file) {
-			input_str = read_file(input_str);
+			input_str = readFile(input_str);
 		}
 		auto start_time = std::chrono::high_resolution_clock::now();
 		Result result = std::apply(
-			[=](auto&&... args) -> Result {
+			[&](auto&&... args) -> Result {
 				return solve_fn(input_str, args...);
 			},
 			input.args
@@ -535,32 +551,32 @@ public:
 			std::chrono::duration_cast<std::chrono::nanoseconds>(end_time - start_time);
 
 		if (result_transform_fn == nullptr) {
-			Logger::info("Input Finished '{}': {} ({})", input.input, result, format_time(duration));
+			spdlog::info("Input Finished '{}': {} ({})", input.input, result, formatTime(duration));
 		} else {
-			Logger::info("Input Finished '{}': {} ({})", input.input, result_transform_fn(result), format_time(duration));
+			spdlog::info("Input Finished '{}': {} ({})", input.input, result_transform_fn(result), formatTime(duration));
 		}
 
 		return result;
 	}
 
-	std::vector<Result> run_inputs() {
+	std::vector<Result> runInputs() {
 		results.clear();
 		for (auto& input : inputs) {
-			results.emplace_back(run_input(input));
+			results.emplace_back(runInput(input));
 		}
 		return results;
 	}
 
 	std::vector<Result> run() {
-		if (!run_tests()) return {};
-		run_inputs();
+		if (!runTests()) return {};
+		runInputs();
 
-		Logger::info("");
+		spdlog::info("");
 		return results;
 	}
 };
 
-std::vector<size_t> find_all_idx(const std::string& s, const std::string& pattern);
+std::vector<size_t> findAllIdx(const std::string& s, const std::string& pattern);
 
 template<typename T>
 std::ostream& operator<< (std::ostream& os, const std::vector<T>& list) {
@@ -581,8 +597,11 @@ T sum(std::vector<T> list) {
 	return sum;
 }
 
+/**
+ * create NxN vector<vector<T>>
+ */
 template <typename T>
-std::vector<std::vector<T>> create_mat(unsigned size, T fill = static_cast<T>(0)) {
+std::vector<std::vector<T>> createMat(unsigned size, T fill = static_cast<T>(0)) {
 	return std::vector<std::vector<T>>(size, std::vector<T>(size, fill));
 }
 
@@ -611,11 +630,11 @@ enum class Dir {
 	DOWN
 };
 
-Vec2i dir_vec(Dir dir);
+Vec2i dirVec(Dir dir);
 
-std::vector<Vec2i> all_dirs();
+std::vector<Vec2i> allDirs();
 
-std::vector<Vec2i> all_dirs_diag();
+std::vector<Vec2i> allDirsDiag();
 
 std::string str(char c);
 std::string str(int i);
@@ -623,14 +642,14 @@ std::string str(double i);
 std::string str(long i);
 std::string str(uint64_t i);
 
-std::vector<size_t> find_all_idx(const std::string& s, char pattern);
+std::vector<size_t> findAllIdx(const std::string& s, char pattern);
 
-size_t find_nth(const std::string& s, char pattern, size_t n);
+size_t findNth(const std::string& s, char pattern, size_t n);
 
-std::string replace_all(const std::string& s, char pattern, const std::string& replace);
+std::string replaceAll(const std::string& s, char pattern, const std::string& replace);
 
 template<typename T>
-std::vector<T> max_n(std::vector<T> list, size_t n) {
+std::vector<T> maxN(std::vector<T> list, size_t n) {
 	std::sort(list.begin(), list.end(), std::greater<T>());
 	if (list.size() < n) {
 		return list;
@@ -639,7 +658,7 @@ std::vector<T> max_n(std::vector<T> list, size_t n) {
 }
 
 template<typename T>
-std::vector<T> min_n(std::vector<T> list, size_t n) {
+std::vector<T> minN(std::vector<T> list, size_t n) {
 	std::sort(list.begin(), list.end(), std::less<T>());
 	if (list.size() < n) {
 		return list;
@@ -648,28 +667,28 @@ std::vector<T> min_n(std::vector<T> list, size_t n) {
 }
 
 template<typename T>
-std::set<T> set_intersection(std::set<T> a, std::set<T> b) {
+std::set<T> setIntersection(std::set<T> a, std::set<T> b) {
 	std::set<T> res{};
 	std::set_intersection(a.begin(), a.end(), b.begin(), b.end(), std::inserter(res, res.begin()));
 	return res;
 }
 
 template<typename T>
-std::set<T> set_sym_diff(std::set<T> a, std::set<T> b) {
+std::set<T> setSymDiff(std::set<T> a, std::set<T> b) {
 	std::set<T> res{};
 	std::set_symmetric_difference(a.begin(), a.end(), b.begin(), b.end(), std::inserter(res, res.begin()));
 	return res;
 }
 
 template<typename T>
-std::set<T> set_diff(std::set<T> a, std::set<T> b) {
+std::set<T> setDiff(std::set<T> a, std::set<T> b) {
 	std::set<T> res{};
 	std::set_difference(a.begin(), a.end(), b.begin(), b.end(), std::inserter(res, res.begin()));
 	return res;
 }
 
 template<typename T, typename U>
-std::set<T> map_key_set(const std::map<T, U>& map) {
+std::set<T> mapKeySet(const std::map<T, U>& map) {
 	std::set<T> res{};
 	for (auto it = map.begin(); it != map.end(); ++it) {
 		res.insert(it->first);
@@ -678,7 +697,7 @@ std::set<T> map_key_set(const std::map<T, U>& map) {
 }
 
 template<typename T, typename U>
-std::vector<T> map_key_list(const std::map<T, U>& map) {
+std::vector<T> mapKeyList(const std::map<T, U>& map) {
 	std::vector<T> res{};
 	for (auto it = map.begin(); it != map.end(); ++it) {
 		res.push_back(it->first);
@@ -687,7 +706,7 @@ std::vector<T> map_key_list(const std::map<T, U>& map) {
 }
 
 template<typename T, typename U>
-std::set<T> map_key_set(const std::unordered_map<T, U>& map) {
+std::set<T> mapKeySet(const std::unordered_map<T, U>& map) {
 	std::set<T> res{};
 	for (auto it = map.begin(); it != map.end(); ++it) {
 		res.insert(it->first);
@@ -696,7 +715,7 @@ std::set<T> map_key_set(const std::unordered_map<T, U>& map) {
 }
 
 template<typename T, typename U>
-std::vector<T> map_key_list(const std::unordered_map<T, U>& map) {
+std::vector<T> mapKeyList(const std::unordered_map<T, U>& map) {
 	std::vector<T> res{};
 	for (auto it = map.begin(); it != map.end(); ++it) {
 		res.push_back(it->first);
@@ -705,7 +724,7 @@ std::vector<T> map_key_list(const std::unordered_map<T, U>& map) {
 }
 
 template<typename T, typename U>
-std::unordered_map<T, U> invert_map(const std::unordered_map<U, T>& map) {
+std::unordered_map<T, U> invertMap(const std::unordered_map<U, T>& map) {
 	std::unordered_map<T, U> res{};
 	for (const auto& [key, value] : map) {
 		res[value] = key;
@@ -714,7 +733,7 @@ std::unordered_map<T, U> invert_map(const std::unordered_map<U, T>& map) {
 }
 
 template<typename T, typename U>
-std::unordered_map<T, std::vector<U>> invert_map_vec(const std::unordered_map<U, std::vector<T>>& map) {
+std::unordered_map<T, std::vector<U>> invertMapVec(const std::unordered_map<U, std::vector<T>>& map) {
 	std::unordered_map<T, std::vector<U>> res{};
 	for (const auto& [key, values] : map) {
 		for (const auto& value : values) {
@@ -730,7 +749,7 @@ std::unordered_map<T, std::vector<U>> invert_map_vec(const std::unordered_map<U,
 }
 
 template<typename T, typename U>
-std::map<T, U> invert_map(const std::map<U, T>& map) {
+std::map<T, U> invertMap(const std::map<U, T>& map) {
 	std::map<T, U> res{};
 	for (const auto& [key, value] : map) {
 		res[value] = key;
@@ -739,7 +758,7 @@ std::map<T, U> invert_map(const std::map<U, T>& map) {
 }
 
 template<typename T, typename U>
-std::map<T, std::vector<U>> invert_map_vec(const std::map<U, std::vector<T>>& map) {
+std::map<T, std::vector<U>> invertMapVec(const std::map<U, std::vector<T>>& map) {
 	std::map<T, std::vector<U>> res{};
 	for (const auto& [key, values] : map) {
 		for (const auto& value : values) {
@@ -754,7 +773,14 @@ std::map<T, std::vector<U>> invert_map_vec(const std::map<U, std::vector<T>>& ma
 	return res;
 }
 
+/**
+ * Difference to previous element; thus size-1
+ */
 std::vector<int> diffs(const std::vector<int>& vec);
+
+/**
+ * v2 - v1; adapts to shorter of the two
+ */
 std::vector<int> diffs(const std::vector<int>& vec1, const std::vector<int>& vec2);
 
 std::vector<std::string> rotate90c(const std::vector<std::string>& matrix);
@@ -793,11 +819,20 @@ std::vector<std::vector<T>> rotate90cc(const std::vector<std::vector<T>>& matrix
 	return res;
 }
 
-bool inbounds(int x, int y, int w, int h);
+/**
+ * check if (x,y) in bounds of [0,w] [0,h]
+ */
+bool inBounds(int x, int y, int w, int h);
 
-bool inbounds(int x, int y, int w, int h, int bw, int bh);
+/**
+ * check if (x,y) in bounds of [0,w-bw] [0,h-bh]
+ */
+bool inBounds(int x, int y, int w, int h, int bw, int bh);
 
-Vec2i arrow_dir(char c);
+/**
+ * Returns direction of character like <>v^ as Vec2i
+ */
+Vec2i arrowDir(char c);
 
 template<typename T, typename U>
 struct std::hash<std::pair<T, U>> {
@@ -813,15 +848,21 @@ struct std::hash<std::tuple<Ts...>> {
 	}
 };
 
-int num_len(long long n);
+/**
+ * Returns number of digits
+ */
+int numLen(long long n);
 
+/**
+ * mathematical modulo; always >= 0
+ */
 template<typename T>
-T mod_math(T a, T b) {
+T modMath(T a, T b) {
 	return (a % b + b) % b;
 }
 
 template<typename T>
-constexpr std::optional<int> leading_zeros(T n) {
+constexpr std::optional<int> leadingZeros(T n) {
 	if (n == 0) return std::nullopt;
 	int i = sizeof(T) * 8 -1;
 	while (((1 << i) & n) == 0) --i;
