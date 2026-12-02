@@ -11,6 +11,7 @@
 #include <math.h>
 #include <unordered_map>
 #include <unordered_set>
+#include <array>
 #include <deque>
 #include <filesystem>
 #include <set>
