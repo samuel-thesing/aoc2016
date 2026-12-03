@@ -4,7 +4,7 @@ if(MSVC)
             "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 endif()
 
-set(AOC_YEAR 2026)
+set(AOC_YEAR 2016)
 set(NUM_DAYS 12)
 
 project("aoc_${AOC_YEAR}"
